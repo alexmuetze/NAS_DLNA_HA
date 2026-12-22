@@ -671,6 +671,13 @@
     <div id="manual-backups-list" style="display:flex;flex-direction:column;gap:8px;margin-bottom:24px">
       <div class="empty"><span class="spinner"></span></div>
     </div>
+    <!-- OneDrive-Backup (Cloud -> Festplatte, nur lesend) -->
+    <div class="section-header" style="margin-top:0">
+      <div><div class="page-title" data-i18n="od_title">OneDrive-Backup (Cloud → Festplatte)</div><div class="page-sub" data-i18n="od_sub">Sichert dein OneDrive regelmäßig auf eine lokale Festplatte – ausschließlich lesend, es wird nichts nach OneDrive hochgeladen</div></div>
+      <button class="btn btn-primary" onclick="openOdModal()" data-i18n="od_btn_new">+ Neues OneDrive-Backup</button>
+    </div>
+    <div id="od-tools-warn"></div>
+    <div class="grid" id="od-grid" style="margin-bottom:24px"><div class="empty" style="grid-column:1/-1"><span class="spinner"></span></div></div>
     <!-- Externe Backups (restic / rclone) -->
     <div class="section-header" style="margin-top:0">
       <div><div class="page-title" data-i18n="rb_title">Externe Backups</div><div class="page-sub" data-i18n="rb_sub">Cloud, Server oder zweites Laufwerk – mit restic oder rclone</div></div>
@@ -996,6 +1003,83 @@
   <div class="modal-footer"><button class="btn btn-ghost" onclick="rbLoadLog()" data-i18n="rb_refresh">Aktualisieren</button><button class="btn btn-primary" onclick="closeModal('modal-rb-log')" data-i18n="rb_close">Schließen</button></div>
 </div></div>
 
+<!-- ══ MODAL: OneDrive-Backup (Cloud -> Festplatte) ══ -->
+<div class="modal-overlay" id="modal-od"><div class="modal" style="max-width:640px;max-height:92vh;overflow-y:auto;">
+  <div class="modal-title" id="od-modal-title" data-i18n="od_modal_new">Neues OneDrive-Backup</div>
+  <div class="rb-hint" style="margin-bottom:12px" data-i18n-html="od_readonly_note"><b>Einweg-Backup (nur lesend):</b> Daten werden ausschließlich von OneDrive auf deine Festplatte kopiert. Auf OneDrive wird niemals etwas hochgeladen, geändert oder gelöscht.</div>
+  <div class="form-group"><label data-i18n="lbl_name">Name</label><input type="text" id="od-name" placeholder="Mein OneDrive"></div>
+  <div class="form-group">
+    <label data-i18n="od_conf_label">OneDrive-Zugang (rclone-Konfiguration oder Token)</label>
+    <div class="rb-hint" data-i18n-html="od_conf_hint">Einmalig am PC/Mac mit <code>rclone config</code> ein OneDrive-Remote anlegen und die Ausgabe von <code>rclone config show</code> hier einfügen (alternativ das JSON-Token aus <code>rclone authorize "onedrive"</code>). Erneuerte OAuth-Tokens speichert Simple NAS automatisch.</div>
+    <textarea id="od-conf" rows="5" spellcheck="false" style="font-family:monospace;font-size:12px" placeholder="[onedrive]&#10;type = onedrive&#10;token = {&quot;access_token&quot;:&quot;…&quot;}&#10;drive_id = …&#10;drive_type = personal"></textarea>
+  </div>
+  <div class="form-group">
+    <label data-i18n="od_remote_path">OneDrive-Ordner (leer = komplettes OneDrive)</label>
+    <input type="text" id="od-remote-path" placeholder="" data-i18n-ph="od_remote_path_ph">
+  </div>
+  <div class="form-group">
+    <label data-i18n="od_dest_label">Zielordner auf lokaler Festplatte</label>
+    <div style="display:flex;gap:6px">
+      <input type="text" id="od-dest" placeholder="/media/festplatte/OneDrive-Backup" style="flex:1">
+      <button class="btn btn-ghost" type="button" onclick="openBrowser('od-dest')" style="padding:9px 10px;"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg></button>
+    </div>
+  </div>
+  <div class="form-group">
+    <label data-i18n="od_mode_label">Verhalten bei in OneDrive gelöschten Dateien</label>
+    <select id="od-mode" onchange="odModeVis()">
+      <option value="copy" data-i18n="od_mode_copy">Nur kopieren / ergänzen (empfohlen) – lokal wird nichts gelöscht</option>
+      <option value="sync" data-i18n="od_mode_sync">1:1 spiegeln – lokal Gelöschtes in .versions sichern</option>
+    </select>
+  </div>
+  <div class="form-group" id="od-versions-g" style="display:none">
+    <label data-i18n="od_keep_days">Lokale .versions-Ordner behalten (Tage, 0 = nie löschen)</label>
+    <input type="number" id="od-keep-days" min="0" max="36500" value="30">
+  </div>
+  <div class="form-group">
+    <label data-i18n="rb_schedule">Zeitplan</label>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+      <select id="od-sched" onchange="odSchedVis()" style="flex:1;min-width:140px">
+        <option value="daily" data-i18n="rb_sched_daily">Täglich</option>
+        <option value="interval" data-i18n="od_sched_interval">Alle N Stunden</option>
+        <option value="weekly" data-i18n="rb_sched_weekly">Wöchentlich</option>
+        <option value="manual" data-i18n="rb_sched_manual">Nur von Hand</option>
+      </select>
+      <div id="od-int-g" style="display:none;align-items:center;gap:6px"><input type="number" id="od-interval" min="1" max="168" value="6" style="width:80px"><span style="font-size:12px;color:var(--text-dim)" data-i18n="od_hours_unit">Std.</span></div>
+      <select id="od-weekday" style="display:none;flex:1;min-width:120px">
+        <option value="0" data-i18n="rb_wd0">Montag</option><option value="1" data-i18n="rb_wd1">Dienstag</option>
+        <option value="2" data-i18n="rb_wd2">Mittwoch</option><option value="3" data-i18n="rb_wd3">Donnerstag</option>
+        <option value="4" data-i18n="rb_wd4">Freitag</option><option value="5" data-i18n="rb_wd5">Samstag</option>
+        <option value="6" data-i18n="rb_wd6">Sonntag</option>
+      </select>
+      <input type="time" id="od-time" value="03:30" style="width:120px">
+    </div>
+  </div>
+  <details style="margin:10px 0">
+    <summary style="cursor:pointer;font-size:13px;color:var(--text-dim)" data-i18n="rb_advanced">Erweitert</summary>
+    <div style="margin-top:10px">
+      <div class="form-group"><label data-i18n="rb_excludes">Ausschließen</label><textarea id="od-excludes" rows="3" style="font-family:monospace;font-size:12px" placeholder=".DS_Store&#10;Thumbs.db"></textarea></div>
+      <div style="display:flex;gap:10px;flex-wrap:wrap">
+        <div class="form-group" style="flex:1;min-width:150px"><label data-i18n="od_bw_label">Download-Limit (Mbit/s, 0 = aus)</label><input type="number" id="od-bw" min="0" step="1" value="0"></div>
+        <div class="form-group" style="flex:1;min-width:150px"><label data-i18n="od_transfers_label">Parallele Downloads (1–8)</label><input type="number" id="od-transfers" min="1" max="8" value="4"></div>
+      </div>
+      <div class="toggle-row"><div><div class="toggle-label" data-i18n="od_notify_label">Bei Fehlern in Home Assistant melden</div></div>
+        <label class="toggle on" id="od-notify-t"><input type="checkbox" id="od-notify" checked onchange="updateToggle('od-notify-t',this)"><div class="toggle-knob"></div></label></div>
+    </div>
+  </details>
+  <div class="modal-footer">
+    <button class="btn btn-ghost" id="od-test-btn" onclick="odTest()" style="margin-right:auto" data-i18n="rb_btn_test">Verbindung testen</button>
+    <button class="btn btn-ghost" onclick="closeModal('modal-od')" data-i18n="modal_cancel">Abbrechen</button>
+    <button class="btn btn-primary" onclick="odSave()" data-i18n="modal_save">Speichern</button>
+  </div>
+</div></div>
+
+<!-- ══ MODAL: OneDrive Protokoll ══ -->
+<div class="modal-overlay" id="modal-od-log"><div class="modal" style="max-width:820px;">
+  <div class="modal-title" id="od-log-title" data-i18n="od_log_title">OneDrive-Protokoll</div>
+  <div class="rb-log" id="od-log-text"></div>
+  <div class="modal-footer"><button class="btn btn-ghost" onclick="odLoadLog()" data-i18n="rb_refresh">Aktualisieren</button><button class="btn btn-primary" onclick="closeModal('modal-od-log')" data-i18n="rb_close">Schließen</button></div>
+</div></div>
+
 <!-- ══ MODAL: Backup Job ══ -->
 <div class="modal-overlay" id="modal-backup"><div class="modal">
   <div class="modal-title" id="backup-modal-title" data-i18n="modal_new_backup">Neuer Backup-Job</div>
@@ -1317,6 +1401,28 @@ const T={
     rb_log_title:'Protokoll',rb_log_empty:'Noch kein Protokoll',rb_refresh:'Aktualisieren',rb_close:'Schließen',rb_versions_label:'ältere Versionen',
     rb_ph_start:'Start …',rb_ph_queued:'Wartet …',rb_ph_repo:'Archiv prüfen',rb_ph_backup:'Sichern',rb_ph_prune:'Alte Stände aufräumen',rb_ph_sync:'Abgleich',rb_ph_prune_versions:'Alte Versionen aufräumen',rb_ph_restore:'Wiederherstellen nach',rb_ph_check:'Archiv prüfen',
     rb_started:'Backup gestartet',rb_check_started:'Prüfung gestartet',rb_no_snapshots:'Noch keine Stände vorhanden',rb_empty_dir:'Leer',
+    od_title:'OneDrive-Backup (Cloud → Festplatte)',od_sub:'Sichert dein OneDrive regelmäßig auf eine lokale Festplatte – ausschließlich lesend, es wird nichts nach OneDrive hochgeladen',od_btn_new:'+ Neues OneDrive-Backup',
+    od_none:'Noch kein OneDrive-Backup eingerichtet. Sichere dein komplettes OneDrive regelmäßig und rein lesend auf eine deiner Festplatten.',
+    od_rclone_missing:'Im Add-on fehlt rclone. OneDrive-Backups funktionieren erst nach einem Update bzw. Neu-Build des Add-ons.',
+    od_modal_new:'Neues OneDrive-Backup',od_modal_edit:'OneDrive-Backup bearbeiten',
+    od_readonly_note:'<b>Einweg-Backup (nur lesend):</b> Daten werden ausschließlich von OneDrive auf deine Festplatte kopiert. Auf OneDrive wird niemals etwas hochgeladen, geändert oder gelöscht.',
+    od_conf_label:'OneDrive-Zugang (rclone-Konfiguration oder Token)',
+    od_conf_hint:'Einmalig am PC/Mac mit <code>rclone config</code> ein OneDrive-Remote anlegen und die Ausgabe von <code>rclone config show</code> hier einfügen (alternativ das JSON-Token aus <code>rclone authorize "onedrive"</code>). Erneuerte OAuth-Tokens speichert Simple NAS automatisch.',
+    od_remote_path:'OneDrive-Ordner (leer = komplettes OneDrive)',od_remote_path_ph:'leer lassen für das komplette OneDrive (oder z. B. Dokumente)',
+    od_dest_label:'Zielordner auf lokaler Festplatte',
+    od_mode_label:'Verhalten bei in OneDrive gelöschten Dateien',
+    od_mode_copy:'Nur kopieren / ergänzen (empfohlen) – lokal wird nichts gelöscht',
+    od_mode_sync:'1:1 spiegeln – lokal Gelöschtes in .versions sichern',
+    od_mode_tag_copy:'Nur kopieren',od_mode_tag_sync:'Spiegeln (.versions)',od_readonly_tag:'OneDrive nur lesend',
+    od_keep_days:'Lokale .versions-Ordner behalten (Tage, 0 = nie löschen)',
+    od_sched_interval:'Alle N Stunden',od_sched_interval_at:'Alle {h} Std.',od_hours_unit:'Std.',
+    od_bw_label:'Download-Limit (Mbit/s, 0 = unbegrenzt)',od_transfers_label:'Parallele Downloads (1–8)',
+    od_notify_label:'Bei Fehlern in Home Assistant melden',
+    od_saved:'OneDrive-Backup gespeichert',od_created:'OneDrive-Backup angelegt',od_started:'OneDrive-Backup gestartet',
+    od_confirm_del:'OneDrive-Backup „{n}“ löschen? Bereits auf deine Festplatte kopierte Dateien bleiben erhalten.',
+    od_confirm_cancel:'Laufendes OneDrive-Backup abbrechen?',
+    od_ph_start:'Startet …',od_ph_queued:'Wartet …',od_ph_check_remote:'Prüfe OneDrive …',od_ph_download:'Lade herunter nach',od_ph_prune_versions:'Räume lokale .versions auf',
+    od_log_title:'OneDrive-Protokoll',od_testing:'Prüfe Verbindung …',
     file_backup_title:'Datei-Backup-Jobs',file_backup_sub:'Backup-Jobs erstellen und verwalten',btn_new_backup:'+ Neuer Backup-Job',
     modal_cancel:'Abbrechen',modal_save:'Speichern',modal_ok:'OK',modal_select:'Auswählen',
     modal_mount:'Laufwerk einhängen',modal_unmount:'Laufwerk aushängen',
@@ -1499,6 +1605,28 @@ const T={
     rb_log_title:'Log',rb_log_empty:'No log yet',rb_refresh:'Refresh',rb_close:'Close',rb_versions_label:'older versions',
     rb_ph_start:'Starting …',rb_ph_queued:'Waiting …',rb_ph_repo:'Checking archive',rb_ph_backup:'Backing up',rb_ph_prune:'Removing old versions',rb_ph_sync:'Syncing',rb_ph_prune_versions:'Removing old versions',rb_ph_restore:'Restoring to',rb_ph_check:'Checking archive',
     rb_started:'Backup started',rb_check_started:'Check started',rb_no_snapshots:'No versions yet',rb_empty_dir:'Empty',
+    od_title:'OneDrive Backup (Cloud → Disk)',od_sub:'Backs up your OneDrive regularly to a local drive – strictly read-only, nothing is ever uploaded to OneDrive',od_btn_new:'+ New OneDrive Backup',
+    od_none:'No OneDrive backup yet. Pull your entire OneDrive regularly and read-only onto one of your local drives.',
+    od_rclone_missing:'rclone is missing in the add-on. Rebuild or update the add-on to use OneDrive backups.',
+    od_modal_new:'New OneDrive Backup',od_modal_edit:'Edit OneDrive Backup',
+    od_readonly_note:'<b>One-way backup (read-only):</b> Files are only copied from OneDrive to your local drive. Nothing is ever uploaded, modified, or deleted on OneDrive.',
+    od_conf_label:'OneDrive credentials (rclone config or token)',
+    od_conf_hint:'Run <code>rclone config</code> once on a PC/Mac to set up OneDrive and paste the output of <code>rclone config show</code> here (or paste the JSON token from <code>rclone authorize "onedrive"</code>). Simple NAS automatically persists refreshed OAuth tokens.',
+    od_remote_path:'OneDrive folder (empty = entire OneDrive)',od_remote_path_ph:'leave empty for entire OneDrive (or e.g. Documents)',
+    od_dest_label:'Destination folder on local drive',
+    od_mode_label:'When files are deleted in OneDrive',
+    od_mode_copy:'Copy only (recommended) – never delete local files',
+    od_mode_sync:'Mirror 1:1 – move replaced/deleted local files into .versions',
+    od_mode_tag_copy:'Copy only',od_mode_tag_sync:'Mirror (.versions)',od_readonly_tag:'OneDrive read-only',
+    od_keep_days:'Keep local .versions folders (days, 0 = never delete)',
+    od_sched_interval:'Every N hours',od_sched_interval_at:'Every {h} h',od_hours_unit:'h',
+    od_bw_label:'Download limit (Mbit/s, 0 = unlimited)',od_transfers_label:'Parallel downloads (1–8)',
+    od_notify_label:'Notify in Home Assistant on error',
+    od_saved:'OneDrive backup saved',od_created:'OneDrive backup created',od_started:'OneDrive backup started',
+    od_confirm_del:'Delete OneDrive backup "{n}"? Files already downloaded to your disk are kept.',
+    od_confirm_cancel:'Cancel running OneDrive backup?',
+    od_ph_start:'Starting …',od_ph_queued:'Waiting …',od_ph_check_remote:'Checking OneDrive …',od_ph_download:'Downloading to',od_ph_prune_versions:'Cleaning local .versions',
+    od_log_title:'OneDrive Log',od_testing:'Testing connection …',
     file_backup_title:'File Backup Jobs',file_backup_sub:'Create and manage backup jobs',btn_new_backup:'+ New Backup Job',
     modal_cancel:'Cancel',modal_save:'Save',modal_ok:'OK',modal_select:'Select',
     modal_mount:'Mount Drive',modal_unmount:'Unmount Drive',
@@ -1643,7 +1771,7 @@ function toggleLang(){
   else if(tab==='shares')loadShares();
   else if(tab==='sharing')loadSharing();
   else if(tab==='users'){loadUsers();loadGroups();}
-  else if(tab==='backup'){loadBackups();loadRb();loadSettingsBackupStatus();loadManualBackups();}
+  else if(tab==='backup'){loadBackups();loadRb();loadOd();loadSettingsBackupStatus();loadManualBackups();}
   else if(tab==='settings')loadSettings();
 }
 
@@ -1689,7 +1817,7 @@ function switchTab(n){
   document.querySelectorAll('nav button').forEach(b=>b.classList.remove('active'));
   document.getElementById('panel-'+n).classList.add('active');
   document.getElementById('tab-'+n).classList.add('active');
-  if(n==='drives')loadDrives();if(n==='shares')loadShares();if(n==='users'){loadUsers();loadGroups();}if(n==='files')loadFiles();if(n==='sharing')loadSharing();if(n==='backup'){loadBackups();loadRb();loadSettingsBackupStatus();loadManualBackups();}if(n==='settings')loadSettings();
+  if(n==='drives')loadDrives();if(n==='shares')loadShares();if(n==='users'){loadUsers();loadGroups();}if(n==='files')loadFiles();if(n==='sharing')loadSharing();if(n==='backup'){loadBackups();loadRb();loadOd();loadSettingsBackupStatus();loadManualBackups();}if(n==='settings')loadSettings();
 }
 
 // ── Status ──
@@ -3635,6 +3763,145 @@ async function rbDoRestore(){
     await api('POST','/remote-backups/'+R.id+'/restore',{snapshot:rbVal('rb-snap')||'latest',path:R.sel.path,is_dir:R.sel.is_dir,target});
     toast(t('rb_restore_started'));closeModal('modal-rb-restore');loadRb();
   }catch(e){toast(e.message,true,6000);}
+}
+
+// ── OneDrive-Backup (Cloud -> Festplatte, strikt nur lesend) ──
+let _odJobs=[],_odTimer=null,_odEdit=null,_odLogId=null;
+function odSchedText(s){
+  if(!s||s.type==='manual')return t('rb_sched_manual');
+  if(s.type==='interval')return t('od_sched_interval_at',{h:s.interval_hours||6});
+  if(s.type==='daily')return t('rb_sched_daily_at',{t:s.time});
+  return t('rb_sched_weekly_at',{d:t('rb_wd'+s.weekday),t:s.time});
+}
+function odStatusHtml(j){
+  const s=j.state;
+  if(s&&s.queued)return '<div class="rb-status"><span class="tag accent">'+t('rb_queued')+'</span></div>';
+  if(s&&s.running){
+    const pct=s.percent!=null?Math.max(0,Math.min(100,Math.round(s.percent*100))):null;
+    let info=t('od_ph_'+(s.phase||'start'))+(s.phase_arg?' '+esc(s.phase_arg):'');
+    if(s.bytes_total)info+=' · '+fmtSize(s.bytes_done||0)+' / '+fmtSize(s.bytes_total);
+    else if(s.bytes_done)info+=' · '+fmtSize(s.bytes_done);
+    if(s.eta)info+=' · '+t('rb_eta',{m:Math.ceil(s.eta/60)});
+    return '<div class="rb-status"><div class="progress-label"><span>'+info+'</span><span>'+(pct!=null?pct+' %':'')+'</span></div>'
+      +'<div class="progress-bar-bg"><div class="progress-bar-fill" style="width:'+(pct!=null?pct:4)+'%"></div></div></div>';
+  }
+  let h='';const l=j.last;
+  if(l){
+    const cls={ok:'rb-ok',error:'rb-err',cancelled:'rb-warn'}[l.status]||'';
+    const icon={ok:'✓',error:'✗',cancelled:'■'}[l.status]||'';
+    h+='<div class="rb-status '+cls+'">'+icon+' '+esc(rbFmtDate(l.at))+': '+esc(l.message)+'</div>';
+  }else h+='<div class="rb-status" style="color:var(--text-dim)">'+t('rb_never')+'</div>';
+  if(j.next_run)h+='<div style="font-size:11px;color:var(--text-dim);margin-top:3px">'+t('rb_next',{d:rbFmtDate(j.next_run)})+'</div>';
+  return h;
+}
+async function loadOd(){
+  const grid=document.getElementById('od-grid');if(!grid)return;
+  clearTimeout(_odTimer);
+  try{
+    const d=await api('GET','/onedrive-backups');_odJobs=d.jobs||[];
+    document.getElementById('od-tools-warn').innerHTML=d.rclone?'':'<div class="warn-box"><p>'+t('od_rclone_missing')+'</p></div>';
+    if(!_odJobs.length){grid.innerHTML='<div class="empty" style="grid-column:1/-1"><p>'+t('od_none')+'</p></div>';}
+    else grid.innerHTML=_odJobs.map(j=>{
+      const busy=!!j.state,id=escJs(j.id),src='OneDrive:/'+(j.remote_path||'');
+      return '<div class="card">'
+        +'<div class="card-header"><div style="min-width:0;flex:1">'
+          +'<div class="card-title">'+esc(j.name)+'</div>'
+          +'<div class="card-sub" style="word-break:break-all;white-space:normal">'+esc(src)+'</div>'
+          +'<div class="card-sub" style="word-break:break-all;white-space:normal">&#8627; '+esc(j.dest_path)+'</div>'
+        +'</div><div class="card-actions">'
+          +'<button class="btn btn-ghost btn-sm btn-icon" title="'+t('title_edit')+'" onclick="openOdModal(\''+id+'\')">'+RB_EDIT_SVG+'</button>'
+          +'<button class="btn btn-danger btn-sm btn-icon" title="'+t('title_delete')+'" onclick="odDelete(\''+id+'\')" '+(busy?'disabled style="opacity:.4"':'')+'>'+RB_DEL_SVG+'</button>'
+        +'</div></div>'
+        +'<div style="display:flex;gap:6px;flex-wrap:wrap">'
+          +'<span class="tag accent">'+t('od_mode_tag_'+(j.mode||'copy'))+'</span>'
+          +'<span class="tag">'+t('od_readonly_tag')+'</span>'
+          +'<span class="tag">'+odSchedText(j.schedule)+'</span>'
+        +'</div>'
+        +odStatusHtml(j)
+        +'<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:12px">'
+          +(busy?'<button class="btn btn-danger btn-sm" onclick="odCancel(\''+id+'\')">'+t('rb_btn_cancel')+'</button>'
+                :'<button class="btn btn-primary btn-sm" onclick="odRun(\''+id+'\')">'+t('rb_btn_run')+'</button>')
+          +'<button class="btn btn-ghost btn-sm" onclick="openOdLog(\''+id+'\')">'+t('rb_btn_log')+'</button>'
+        +'</div></div>';
+    }).join('');
+    if(_odLogId&&document.getElementById('modal-od-log').classList.contains('open')&&_odJobs.some(j=>j.id===_odLogId&&j.state))odLoadLog();
+  }catch(e){grid.innerHTML='<div class="empty" style="grid-column:1/-1;color:var(--danger)">'+esc(e.message)+'</div>';}
+  if(_odJobs.some(j=>j.state)&&document.getElementById('panel-backup').classList.contains('active'))_odTimer=setTimeout(loadOd,3000);
+}
+function odModeVis(){document.getElementById('od-versions-g').style.display=rbVal('od-mode')==='sync'?'':'none';}
+function odSchedVis(){
+  const v=rbVal('od-sched');
+  document.getElementById('od-int-g').style.display=v==='interval'?'flex':'none';
+  document.getElementById('od-weekday').style.display=v==='weekly'?'':'none';
+  document.getElementById('od-time').style.display=(v==='daily'||v==='weekly')?'':'none';
+}
+function openOdModal(id){
+  const j=id?_odJobs.find(x=>x.id===id):null;_odEdit=j||null;
+  document.getElementById('od-modal-title').textContent=t(j?'od_modal_edit':'od_modal_new');
+  document.getElementById('od-name').value=j?j.name:'OneDrive';
+  const conf=document.getElementById('od-conf');conf.value='';
+  conf.placeholder=j&&j.has_rclone_conf?t('rb_secret_saved'):'[onedrive]\ntype = onedrive\ntoken = {"access_token":"…"}\ndrive_id = …\ndrive_type = personal';
+  document.getElementById('od-remote-path').value=j?(j.remote_path||''):'';
+  document.getElementById('od-dest').value=j?j.dest_path:'';
+  document.getElementById('od-mode').value=j?(j.mode||'copy'):'copy';
+  document.getElementById('od-keep-days').value=j&&j.keep_versions_days!=null?j.keep_versions_days:30;
+  const s=(j&&j.schedule)||{type:'daily',time:'03:30',weekday:6,interval_hours:6};
+  document.getElementById('od-sched').value=s.type||'daily';
+  document.getElementById('od-time').value=s.time||'03:30';
+  document.getElementById('od-weekday').value=String(s.weekday!=null?s.weekday:6);
+  document.getElementById('od-interval').value=s.interval_hours||6;
+  document.getElementById('od-excludes').value=j?(j.excludes||[]).join('\n'):'.DS_Store\nThumbs.db\ndesktop.ini';
+  document.getElementById('od-bw').value=j?(j.bwlimit_mbit||0):0;
+  document.getElementById('od-transfers').value=(j&&j.transfers)||4;
+  const nt=document.getElementById('od-notify');nt.checked=j?j.notify!==false:true;updateToggle('od-notify-t',nt);
+  odModeVis();odSchedVis();
+  openModal('modal-od');
+}
+function odCollect(){
+  return {
+    id:_odEdit?_odEdit.id:undefined,
+    name:rbVal('od-name').trim(),
+    rclone_conf:rbVal('od-conf'),
+    remote_path:rbVal('od-remote-path').trim(),
+    dest_path:rbVal('od-dest').trim(),
+    mode:rbVal('od-mode'),
+    keep_versions_days:parseInt(rbVal('od-keep-days'),10)||0,
+    schedule:{type:rbVal('od-sched'),time:rbVal('od-time')||'03:30',weekday:parseInt(rbVal('od-weekday'),10)||0,interval_hours:parseInt(rbVal('od-interval'),10)||6},
+    excludes:rbVal('od-excludes'),
+    bwlimit_mbit:parseFloat(rbVal('od-bw'))||0,
+    transfers:parseInt(rbVal('od-transfers'),10)||4,
+    notify:document.getElementById('od-notify').checked,
+  };
+}
+async function odSave(){
+  const body=odCollect();
+  try{
+    if(_odEdit){await api('PUT','/onedrive-backups/'+_odEdit.id,body);toast(t('od_saved'));}
+    else{await api('POST','/onedrive-backups',body);toast(t('od_created'));}
+    closeModal('modal-od');loadOd();
+  }catch(e){toast(e.message,true,6000);}
+}
+async function odTest(){
+  const btn=document.getElementById('od-test-btn');btn.disabled=true;btn.textContent=t('od_testing');
+  try{const r=await api('POST','/onedrive-backups/test',odCollect());toast(r.message,false,6000);}
+  catch(e){toast(e.message,true,8000);}
+  finally{btn.disabled=false;btn.textContent=t('rb_btn_test');}
+}
+async function odRun(id){try{await api('POST','/onedrive-backups/'+id+'/run');toast(t('od_started'));loadOd();}catch(e){toast(e.message,true);}}
+async function odCancel(id){if(!confirm(t('od_confirm_cancel')))return;try{await api('POST','/onedrive-backups/'+id+'/cancel');loadOd();}catch(e){toast(e.message,true);}}
+async function odDelete(id){
+  const j=_odJobs.find(x=>x.id===id);if(!j||!confirm(rbPlain('od_confirm_del',{n:j.name})))return;
+  try{await api('DELETE','/onedrive-backups/'+id);toast(t('deleted'));loadOd();}catch(e){toast(e.message,true);}
+}
+function openOdLog(id){
+  _odLogId=id;const j=_odJobs.find(x=>x.id===id);
+  document.getElementById('od-log-title').textContent=t('od_log_title')+(j?' – '+j.name:'');
+  document.getElementById('od-log-text').textContent='';openModal('modal-od-log');odLoadLog();
+}
+async function odLoadLog(){
+  if(!_odLogId)return;
+  try{const r=await api('GET','/onedrive-backups/'+_odLogId+'/log');const el=document.getElementById('od-log-text');el.textContent=r.text||t('rb_log_empty');el.scrollTop=el.scrollHeight;}
+  catch(e){toast(e.message,true);}
 }
 
 // ── Init ──

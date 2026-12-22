@@ -14,8 +14,9 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Run MiniDLNA, service, and entrypoint tests
+      - name: Run MiniDLNA, OneDrive backup, service, and entrypoint tests
         run: |
           python3 -m unittest discover -s simple_nas/tests -p "test_dlna.py" -v
+          python3 -m unittest discover -s simple_nas/tests -p "test_onedrive_backup.py" -v
           python3 -m unittest discover -s simple_nas/tests -p "test_services.py" -v
           python3 -m unittest discover -s simple_nas/tests -p "test_entrypoint.py" -v

@@ -1,6 +1,6 @@
 name: "Simple NAS + MiniDLNA"
 description: "Simple NAS with Samba, WebDAV, FTP, MiniDLNA media server and web GUI for drive management"
-version: "3.24.2-dlna.1"
+version: "3.24.2-dlna.2"
 url: "https://github.com/alexmuetze/NAS_DLNA_HA"
 slug: "simple_nas_dlna"
 init: false

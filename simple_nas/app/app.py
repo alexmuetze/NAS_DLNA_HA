@@ -29,6 +29,7 @@ import share_worker
 import fileicons
 import wopi
 import remote_backup
+import onedrive_backup
 import services
 import dlna
 import trim
@@ -363,15 +364,16 @@ def _copy_data_to(dest_dir):
             dst = os.path.join(dest_dir, fname)
             shutil.copy2(src, dst)
             _private(dst)
-    # External backup jobs: without them (and the archive password in them)
-    # a reinstall would leave the restic archive unreadable.
-    rb_src = os.path.join(DATA_DIR, "remote_backup", "jobs.json")
-    if os.path.exists(rb_src):
-        rb_dir = os.path.join(dest_dir, "remote_backup")
-        os.makedirs(rb_dir, mode=0o700, exist_ok=True)
-        _private(rb_dir)
-        shutil.copy2(rb_src, os.path.join(rb_dir, "jobs.json"))
-        _private(os.path.join(rb_dir, "jobs.json"))
+    # External backup jobs (incl. OneDrive pull backups): without them a reinstall
+    # would lose credentials or the restic archive password.
+    for rb_fname in ("jobs.json", "onedrive_jobs.json"):
+        rb_src = os.path.join(DATA_DIR, "remote_backup", rb_fname)
+        if os.path.exists(rb_src):
+            rb_dir = os.path.join(dest_dir, "remote_backup")
+            os.makedirs(rb_dir, mode=0o700, exist_ok=True)
+            _private(rb_dir)
+            shutil.copy2(rb_src, os.path.join(rb_dir, rb_fname))
+            _private(os.path.join(rb_dir, rb_fname))
     samba_src = os.path.join(DATA_DIR, "samba")
     if os.path.isdir(samba_src):
         samba_dst = os.path.join(dest_dir, "samba")
@@ -390,10 +392,11 @@ def _restore_from(src_dir):
         src = os.path.join(src_dir, fname)
         if os.path.exists(src):
             shutil.copy2(src, os.path.join(DATA_DIR, fname))
-    rb_src = os.path.join(src_dir, "remote_backup", "jobs.json")
-    if os.path.exists(rb_src):
-        os.makedirs(os.path.join(DATA_DIR, "remote_backup"), mode=0o700, exist_ok=True)
-        shutil.copy2(rb_src, os.path.join(DATA_DIR, "remote_backup", "jobs.json"))
+    for rb_fname in ("jobs.json", "onedrive_jobs.json"):
+        rb_src = os.path.join(src_dir, "remote_backup", rb_fname)
+        if os.path.exists(rb_src):
+            os.makedirs(os.path.join(DATA_DIR, "remote_backup"), mode=0o700, exist_ok=True)
+            shutil.copy2(rb_src, os.path.join(DATA_DIR, "remote_backup", rb_fname))
     samba_src = os.path.join(src_dir, "samba")
     if os.path.isdir(samba_src):
         samba_dst = os.path.join(DATA_DIR, "samba")
@@ -3864,6 +3867,11 @@ remote_backup.init(
     on_change=lambda: _auto_backup() if _mirroring_enabled() else None)
 app.register_blueprint(remote_backup.bp, url_prefix="/api/remote-backups")
 
+onedrive_backup.init(
+    DATA_DIR, lambda p: _safe(p),
+    on_change=lambda: _auto_backup() if _mirroring_enabled() else None)
+app.register_blueprint(onedrive_backup.bp, url_prefix="/api/onedrive-backups")
+
 # ─────────────────────────── frontend ───────────────────────────
 
 @app.route("/")
@@ -4200,6 +4208,7 @@ if __name__ == "__main__":
         except Exception as e:
             print(f"[SHARE] Start der oeffentlichen Seite fehlgeschlagen: {e}", flush=True)
     remote_backup.start()
+    onedrive_backup.start()
     start_recycle_purge()
     start_trim_schedule()
     publish_timemachine()

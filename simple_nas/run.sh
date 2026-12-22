@@ -80,15 +80,16 @@ if os.path.exists(meta) and (not os.path.exists(shares) or os.path.getsize(share
         if os.path.exists(src):
             shutil.copy2(src, os.path.join(DATA_DIR, fname))
             print(f"[RESTORE] {fname} restored")
-    # External backup jobs (contain the archive password): same path as app.py mirrors them to
-    rb_src = os.path.join(AUTO_DIR, "remote_backup", "jobs.json")
-    if os.path.exists(rb_src):
-        rb_dst_dir = os.path.join(DATA_DIR, "remote_backup")
-        os.makedirs(rb_dst_dir, mode=0o700, exist_ok=True)
-        rb_dst = os.path.join(rb_dst_dir, "jobs.json")
-        shutil.copy2(rb_src, rb_dst)
-        os.chmod(rb_dst, 0o600)
-        print("[RESTORE] remote_backup/jobs.json restored")
+    # External backup jobs (contain the archive password) + OneDrive pull backups
+    for rb_fname in ("jobs.json", "onedrive_jobs.json"):
+        rb_src = os.path.join(AUTO_DIR, "remote_backup", rb_fname)
+        if os.path.exists(rb_src):
+            rb_dst_dir = os.path.join(DATA_DIR, "remote_backup")
+            os.makedirs(rb_dst_dir, mode=0o700, exist_ok=True)
+            rb_dst = os.path.join(rb_dst_dir, rb_fname)
+            shutil.copy2(rb_src, rb_dst)
+            os.chmod(rb_dst, 0o600)
+            print(f"[RESTORE] remote_backup/{rb_fname} restored")
     samba_src = os.path.join(AUTO_DIR, "samba")
     if os.path.isdir(samba_src):
         samba_dst = os.path.join(DATA_DIR, "samba")
