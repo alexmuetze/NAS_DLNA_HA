@@ -1,11 +1,9 @@
-# Simple NAS – Home Assistant Add-on
+# Simple NAS + MiniDLNA – Home Assistant Add-on
 
-A lightweight NAS add-on for Home Assistant OS. Turns your Raspberry Pi (or other HA hardware) into a full-featured network storage with web interface.
+A lightweight NAS and DLNA media server add-on for Home Assistant OS (fork of [gregorwolf1973/EasyNas-HASSIO-Addon](https://github.com/gregorwolf1973/EasyNas-HASSIO-Addon)). Turns your Raspberry Pi (or other HA hardware) into a full-featured network storage with Samba, WebDAV, FTP, MiniDLNA streaming, one-way OneDrive-to-disk backups, and a web interface.
 
 ![Architectures](https://img.shields.io/badge/arch-aarch64%20|%20amd64%20|%20armv7-blue)
-![Version](https://img.shields.io/badge/version-3.10.x-green)
-
-[!["Buy Me A Coffee"](https://www.buymeacoffee.com/assets/img/custom_images/orange_img.png)](https://buymeacoffee.com/gregorwolf1973) [![Donate using Liberapay](https://liberapay.com/assets/widgets/donate.svg)](https://liberapay.com/Gregor_Wolf/donate)
+![Version](https://img.shields.io/badge/version-3.24.2--dlna.2-green)
 
 ## Features
 
@@ -19,6 +17,8 @@ A lightweight NAS add-on for Home Assistant OS. Turns your Raspberry Pi (or othe
 - **Time Machine** – any share can be a backup target for Macs (found automatically via Bonjour, optional size limit)
 - **WebDAV** – the shares over HTTP(S) for phone apps, macOS, Linux and (through a reverse proxy) Windows, with the Samba users
 - **FTP** – the shares for devices that only speak FTP (IP cameras, scanners), with the Samba users; home network only
+- **MiniDLNA (ReadyMedia) media server** – stream videos, music and photos to smart TVs, consoles and DLNA players; selectable per share with media-type filter (`All`, `Video`, `Audio`, `Pictures`, `Pictures & Video`), live counts, connected clients, rescan button and log viewer
+- **OneDrive Backup (Cloud → Disk, read-only)** – pull your entire OneDrive (or a subfolder) onto a local drive on a schedule (`daily`, `weekly`, `every N hours`, or manual); strictly read-only on OneDrive, with automatic OAuth token refresh, USB mount check, and `copy` or `sync` (`.versions`) modes
 - **Dark/Light theme** – switchable in the header
 - **Protection** against accidental unmounting of system partitions
 - **File manager** – browse, upload, download, copy, move, rename and delete files
@@ -34,16 +34,16 @@ A lightweight NAS add-on for Home Assistant OS. Turns your Raspberry Pi (or othe
 
 ### Method 1: GitHub Repository (recommended)
 
-[![Add to Home Assistant](https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg)](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Fgregorwolf1973%2FEasyNas-HASSIO-Addon)
+[![Add to Home Assistant](https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg)](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Falexmuetze%2FNAS_DLNA_HA)
 
 Click the button → repository is automatically added → continue with step 4.
 
 Or manually:
-1. In Home Assistant: **Settings → Apps** → **Install app**
+1. In Home Assistant: **Settings → Apps** (or **Add-ons**) → **Add-on Store**
 2. Top right **⋮ → Repositories**
-3. Enter URL: `https://github.com/gregorwolf1973/EasyNas-HASSIO-Addon`
-4. **Simple NAS** appears in the store → **Install**
-5. **Start** → enable **Show in sidebar** → **Open**
+3. Enter URL: `https://github.com/alexmuetze/NAS_DLNA_HA`
+4. **Simple NAS + MiniDLNA** appears in the store → **Install** *(built locally from Dockerfile)*
+5. Disable **Protection mode** → **Start** → enable **Show in sidebar** → **Open**
 
 ### Method 2: Local add-on
 
@@ -112,7 +112,14 @@ smb_port: 445                 # SMB port (use 4445 if running alongside official
 admin_password_enabled: false # Enable web UI password protection
 admin_username: "admin"       # Admin login username
 admin_password: ""            # Admin login password (stored as a hash)
-web_gui_enabled: true         # Set to false to run Samba only, without web interface
+web_gui_enabled: true         # Set to false to run Samba (+ optional MiniDLNA) only, without web interface
+dlna_enabled: true            # Enable built-in MiniDLNA media server
+dlna_port: 8200               # MiniDLNA HTTP streaming & status page port
+dlna_friendly_name: ""        # Server name on TVs/clients (empty = reuse nas_name)
+dlna_network_interface: ""    # LAN interface for SSDP (empty = auto-detect default route)
+dlna_root_container: "."      # Top-level view on clients (., B, M, V, P)
+dlna_inotify: true            # Auto-detect new/changed media files
+dlna_extra_dirs: []           # Optional extra folders (e.g. "V,/media/movies")
 hdd_idle_seconds: 0           # Spin down mounted drives after this many idle seconds (0 = disabled)
 trim_interval_days: 0         # Run TRIM on mounted SSDs every this many days (0 = disabled)
 trim_usb_unmap: false         # Turn TRIM on for USB adapters that support it but are not enabled by Linux
@@ -145,13 +152,14 @@ Both add-ons use `host_network: true` and bind to the same SMB ports. Set `smb_p
 
 | Tab | Function |
 |-----|----------|
-| **Overview** | CPU, RAM, disk status, Samba service status |
+| **Overview** | CPU, RAM, disk status, Samba & MiniDLNA service status |
 | **Drives** | Detect drives, mount/unmount, system partition protection |
-| **Shares** | Create Samba shares, assign users/groups, public/private |
+| **Shares** | Create shares, assign users/groups, public/private, per-share services (SMB, WebDAV, FTP, DLNA + media type) |
 | **Users & Groups** | Create Samba users, change passwords, manage groups |
 | **Files** | File browser with upload, download, copy, move, rename, delete |
 | **Sharing** | Share links and share accounts for the public sharing site, access log, CrowdSec/ClamAV/Collabora status |
-| **Backup** | External backups (restic / rclone) with schedule and restore, local backup jobs, settings snapshots |
+| **Backup** | OneDrive pull backups (Cloud → disk, read-only), external backups (restic / rclone) with schedule and restore, local backup jobs, settings snapshots |
+| **Settings** | File access roots, recycle bin, WebDAV, FTP, MiniDLNA status/rescan/log, file view options |
 
 ### Dark/Light Theme
 
@@ -208,6 +216,8 @@ All configuration data is stored in `/data/` and survives add-on updates and res
 | `mounts.json` | Mount points (restored on startup) |
 | `admin_auth.json` | Hashed admin credentials (if password protection is enabled) |
 | `fstype_memory.json` | Last known filesystem type per device |
+| `minidlna/` | MiniDLNA SQLite media database, art cache and persistent server UUID (excluded from HA backups) |
+| `remote_backup/onedrive_jobs.json` | OneDrive pull-backup jobs and refreshed OAuth tokens (mode 0600, auto-backed up) |
 
 > All data including Samba passwords is automatically backed up and restored after a restart.
 

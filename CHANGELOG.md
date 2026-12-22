@@ -1,5 +1,13 @@
 # Changelog
 
+> Hinweis: Das vollständige Änderungsprotokoll (inkl. aller Releases seit 3.11) liegt in [simple_nas/CHANGELOG.md](./simple_nas/CHANGELOG.md).
+
+## 3.24.2-dlna.2
+- **OneDrive-Backup (Cloud → Festplatte, strikt nur lesend):** Regelmäßige Sicherung des kompletten OneDrive (oder eines Unterordners) auf eine lokale Festplatte per `rclone`, mit Modus *Nur kopieren* oder *1:1 spiegeln (`.versions`)*, automatischer OAuth-Token-Erneuerung, USB-Mount-Schutz, Zeitplan (täglich/wöchentlich/alle N Stunden/manuell), Live-Fortschritt und Protokoll im Backup-Tab.
+
+## 3.24.2-dlna.1
+- **MiniDLNA (ReadyMedia) integriert:** Eigener Fork (`simple_nas_dlna`, *Simple NAS + MiniDLNA*) mit lokalem Build, DLNA-Freigabe und Medientyp-Filter (`Alle`/`V`/`A`/`P`/`PV`) je Share, Live-Status/Medienzähler/Rescan/Protokoll im Einstellungen-Tab, `dlna_*`-Optionen in der Add-on-Konfiguration, automatischer LAN-Interface-Erkennung und persistenter UUID.
+
 ## 3.10.3
 - **SMART nur noch auf Anforderung.** Die Uebersicht fragt SMART nicht mehr beim Laden und alle 5 Minuten fuer alle Platten ab, sondern nur noch per Knopf **Aktualisieren** bzw. beim Oeffnen des SMART-Dialogs. Ergebnisse werden 30 Minuten zwischengespeichert, es laeuft immer nur eine Abfrage gleichzeitig, und eine Platte, die gerade arbeitet, wird nicht abgefragt (Meldung "Platte arbeitet gerade"). Hintergrund: ATA-Pass-Through-Befehle waehrend Schreiblast koennen USB-SATA-Bridges (z. B. ASMedia) haengen lassen und USB-Resets ausloesen.
 - **Keine herstellerspezifischen USB-Bridge-Modi mehr.** smartctl versucht nur noch die automatische Erkennung und `-d sat`. Die Modi `scsi`, `usbjmicron`, `usbprolific` und `usbsunplus` senden auf nicht passenden Bridges Fremdbefehle und wurden entfernt. Bei einem Timeout wird die Platte nicht weiter befragt. Der Exit-Status wird jetzt als Bitmaske ausgewertet (nur Aufruf- oder Oeffnen-Fehler zaehlen als Fehlschlag). zram, loop und ram werden nicht mehr abgefragt.

@@ -1,8 +1,8 @@
-# Simple NAS – Documentation
+# Simple NAS + MiniDLNA – Documentation
 
-[!["Buy Me A Coffee"](https://www.buymeacoffee.com/assets/img/custom_images/orange_img.png)](https://buymeacoffee.com/gregorwolf1973) [![Donate using Liberapay](https://liberapay.com/assets/widgets/donate.svg)](https://liberapay.com/Gregor_Wolf/donate)
+Fork of [gregorwolf1973/EasyNas-HASSIO-Addon](https://github.com/gregorwolf1973/EasyNas-HASSIO-Addon) with an integrated **MiniDLNA (ReadyMedia)** media server and **one-way OneDrive-to-disk backups** (strictly read-only on OneDrive).
 
-A full-featured NAS add-on for Home Assistant with Samba file sharing, a web-based management GUI, USB/external drive support, and reinstall-safe settings backup.
+A full-featured NAS and media-server add-on for Home Assistant with Samba/WebDAV/FTP file sharing, MiniDLNA streaming, OneDrive pull backups, a web-based management GUI, USB/external drive support, and reinstall-safe settings backup.
 
 ---
 
@@ -15,6 +15,8 @@ A full-featured NAS add-on for Home Assistant with Samba file sharing, a web-bas
 - **Time Machine** – any share can be a backup target for Macs, found automatically via Bonjour
 - **WebDAV** – the shares over HTTP(S) for phone apps, Windows, macOS and access on the go, with the Samba users
 - **FTP** – the shares for devices that only speak FTP, such as IP cameras and scanners, with the Samba users
+- **MiniDLNA (ReadyMedia)** – stream videos, music and photos to smart TVs, consoles and DLNA players; enabled per share with optional media-type filter, live stats, rescan button and log viewer
+- **OneDrive Backup (Cloud → local disk)** – scheduled, strictly read-only downloads of your entire OneDrive (or a subfolder) onto a local drive via `rclone`, with automatic OAuth token refresh and optional local `.versions` retention
 - **External backups** – back up `/share`, `/media` or any folder to a Hetzner Storage Box, S3, Backblaze B2, SFTP, WebDAV, SMB, a second disk or any rclone provider; with restic (encrypted, versioned) or rclone (files 1:1), on a schedule, with restore in the browser
 - **Reinstall-safe backup** – settings are automatically backed up to `/config/.simplenas/auto` and restored on fresh install; manual snapshots (up to 10) are also supported
 - **Password protection** – optional web GUI login (username + password via add-on config)
@@ -25,13 +27,14 @@ A full-featured NAS add-on for Home Assistant with Samba file sharing, a web-bas
 
 ## Installation
 
-1. Add this repository to Home Assistant: **Settings → Apps → Install app → ⋮ → Repositories**
+1. Add this repository to Home Assistant: **Settings → Apps → Add-on Store → ⋮ → Repositories**
    ```
-   https://github.com/gregorwolf1973/EasyNas-HASSIO-Addon
+   https://github.com/alexmuetze/NAS_DLNA_HA
    ```
-2. Install **Simple NAS**.
-3. Configure the add-on options (see below).
-4. Start the add-on and open the web UI via **Ingress** or directly on the configured port.
+2. Install **Simple NAS + MiniDLNA** (built locally from the `Dockerfile` on first install).
+3. Disable **Protection mode** on the Info tab (required for mounting USB drives).
+4. Configure the add-on options (see below).
+5. Start the add-on and open the web UI via **Ingress** or directly on the configured port.
 
 ---
 
@@ -54,6 +57,13 @@ A full-featured NAS add-on for Home Assistant with Samba file sharing, a web-bas
 | `ftp_enabled` | bool | `false` | Also offer the shares over FTP. See "FTP" below |
 | `ftp_port` | port | `21` | Port for FTP |
 | `ftp_passive_ports` | string | `30000-30010` | Port range for passive FTP |
+| `dlna_enabled` | bool | `true` | Start the built-in MiniDLNA (ReadyMedia) media server. See [MiniDLNA (Media Server)](#minidlna-media-server) |
+| `dlna_port` | port | `8200` | HTTP port for media streaming and the MiniDLNA status page |
+| `dlna_friendly_name` | string | _(empty)_ | Server name shown on smart TVs and DLNA clients (empty = reuse `nas_name`) |
+| `dlna_network_interface` | string | _(empty)_ | Network interface for SSDP/DLNA announcements (empty = auto-detect default LAN route) |
+| `dlna_root_container` | list | `.` | Initial container shown on TVs: `.` (standard), `B` (Browse Directory), `M` (Music), `V` (Video), `P` (Pictures). Note: only changes the start view, not which files are scanned |
+| `dlna_inotify` | bool | `true` | Automatically watch media folders for new/changed files via `inotify` |
+| `dlna_extra_dirs` | list | `[]` | Additional media folders independent of shares, e.g. `/media/movies` or with type prefix `V,/media/movies` (`A`, `V`, `P`, `PV`) |
 | `hdd_idle_seconds` | int | `0` | Spin down mounted drives after this many seconds of inactivity (0 = disabled). See "Drive spindown / power saving" below |
 | `trim_interval_days` | int | `0` | Run TRIM on mounted drives every this many days, `0` = off (e.g. `30` for monthly). See [SSD TRIM](#ssd-trim). |
 | `trim_usb_unmap` | bool | `false` | Turn TRIM on for USB adapters that report UNMAP support but are left without TRIM by Linux. At your own risk. See [SSD TRIM](#ssd-trim). |
@@ -116,7 +126,7 @@ Edit a share and switch on **Time Machine**. Macs on the network then offer it u
 - The recycle bin is off for Time Machine shares – Time Machine deletes old backup data all the time, and all of it would end up in `.recycle`.
 - A dedicated share (e.g. a folder `TimeMachine` on the drive) per Mac or for all Macs is the usual setup; one share can hold several Macs.
 
-## Services per share (SMB, WebDAV, FTP)
+## Services per share (SMB, WebDAV, FTP, DLNA)
 
 In the share dialog, *Services* decides how a share can be reached:
 
@@ -125,8 +135,9 @@ In the share dialog, *Services* decides how a share can be reached:
 | SMB | on | Off: the share does not appear in the Windows/Mac network at all (and is not a Time Machine target), e.g. for a folder only a camera writes to over FTP |
 | WebDAV | on | Only matters when `webdav_enabled` is on. Untick shares that should not be reachable through WebDAV, especially if WebDAV is published on the internet |
 | FTP | off | Only matters when `ftp_enabled` is on. Tick only the shares a device really needs – FTP is unencrypted |
+| DLNA | off | Only matters when `dlna_enabled` is on. Streams read-only on the LAN without authentication (smart TVs, consoles, VLC, Kodi). Optional per-share media-type filter (`All`, `V`, `A`, `P`, `PV`) |
 
-Shares created before 3.16.0 keep SMB and WebDAV; FTP has to be ticked once. The switches in the add-on configuration still start or stop the WebDAV and FTP servers as a whole.
+Shares created before 3.16.0 keep SMB and WebDAV; FTP and DLNA have to be ticked explicitly. The switches in the add-on configuration still start or stop the WebDAV, FTP and MiniDLNA servers as a whole.
 
 ## WebDAV
 
@@ -158,6 +169,32 @@ Some devices can only upload over FTP, for example IP cameras that store snapsho
 **FTP is unencrypted** – user name, password and files travel in plain text. Use it in the home network only and never forward the port in your router. Best to create a Samba user just for the device and allow it only the one share it writes to.
 
 **Moving from the FTP add-on:** stop the FTP add-on first (both want port 21), switch on `ftp_enabled`, restart Simple NAS and tick FTP for the share the device writes to. Then point the device at that share: same server address and port, the Samba user, and the path `/<share>/...` instead of the old `/media/...` or `/share/...`.
+
+## MiniDLNA (Media Server)
+
+MiniDLNA (ReadyMedia) is built directly into the container and enabled by default (`dlna_enabled: true`). Nothing is streamed until you tick **DLNA** on at least one share (or configure `dlna_extra_dirs`).
+
+- **Enable per share:** Shares tab → edit share → **Services → DLNA**.
+- **Per-share media type filter:** When **DLNA** is active in the share dialog, you can choose **DLNA media type** (`All media`, `Video only (V)`, `Audio only (A)`, `Pictures only (P)`, `Pictures & Video (PV)`). This controls which file types MiniDLNA scans in that folder (unlike `dlna_root_container`, which only sets the initial menu on TVs).
+- **Status & management:** Settings tab → **MiniDLNA (Media Server)** shows the running state, friendly name, port, network interface, a link to MiniDLNA's status page (`http://<HA-IP>:8200/`), live indexed media counts (Video / Audio / Images), connected clients, active folders, a **Rescan media** button (`minidlnad -R`), a **Restart** button, and an expandable log viewer. The Overview tab also displays a `minidlna` status badge next to `smbd` and `nmbd`.
+- **Automatic reloads & USB safety:** Changes to shares or drive mounts automatically regenerate `/etc/minidlna.conf` and reload `minidlnad` (including delayed reloads for slow-mounting USB drives). Unmounted USB mount points are never scanned.
+- **Persistent database & UUID:** Stored in `/data/minidlna/` (excluded from HA backups via `backup_exclude`) with a persistent server UUID so smart TVs keep recognizing the server across updates.
+- **Note on `.wma` / malformed audio tags:** MiniDLNA's built-in ASF/WMA metadata parser can crash on certain `.wma` files with embedded cover art. If your folder mixes movies and `.wma` audiobooks and you only want to stream videos, set the share's **DLNA media type** to **Video only (`V`)** and click **Rescan media**.
+
+## OneDrive Backup (Cloud → local disk, read-only)
+
+In the **Backup** tab, the **OneDrive Backup (Cloud → Disk)** section regularly pulls your entire Microsoft OneDrive (or a chosen subfolder) onto one of your local drives.
+
+- **Strictly one-way (read-only on OneDrive):** Every job runs `rclone copy` or `rclone sync` with OneDrive as source and your local folder as destination. Nothing is ever uploaded, changed, or deleted on OneDrive.
+- **Two local modes:**
+  - **Copy only (recommended):** Downloads new and changed files. Files deleted later in OneDrive stay intact on your local disk.
+  - **Mirror 1:1 (`.versions`):** Mirrors OneDrive locally; deleted or overwritten local files are moved into `<destination>/.versions/<timestamp>/` and pruned locally after N days (0 = keep forever). Includes a safety abort if an already-initialized OneDrive unexpectedly reports 0 entries.
+- **Setup (one-time OAuth on a PC/Mac):**
+  1. Run `rclone config` on a PC/Mac, create a `onedrive` remote, and sign in via browser.
+  2. Run `rclone config show <name>` and paste the `[onedrive]` section into **Backup → + New OneDrive Backup** (alternatively paste the raw JSON token from `rclone authorize "onedrive"`).
+  3. Leave **OneDrive folder** empty for your entire OneDrive, choose the local destination folder on your drive, click **Test connection**, pick a schedule (*Daily*, *Weekly*, *Every N hours*, or *Manual*), and click **Save**.
+- **Automatic token refresh:** Microsoft OAuth tokens expire after 1 hour; `rclone` refreshes them automatically and Simple NAS persists the updated token back into `/data/remote_backup/onedrive_jobs.json` (mode `0600`, masked from the public sharing sandbox, included in `/config/.simplenas/auto`).
+- **USB drive safety & gentle resource usage:** Refuses to run if the destination lies under an unmounted USB drive from `mounts.json`. Runs with `nice 19`, idle I/O priority, and OneDrive-friendly throttling (`--transfers 4 --checkers 8 --tpslimit 10`) so Home Assistant, Samba and MiniDLNA stay responsive.
 
 ## Running alongside the official Samba add-on
 

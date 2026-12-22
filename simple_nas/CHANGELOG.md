@@ -1,5 +1,17 @@
 # Changelog
 
+## 3.24.2-dlna.2
+- **OneDrive-Backup (Cloud → Festplatte, strikt nur lesend):** Neuer Bereich im Reiter **Backup**, um das komplette Microsoft OneDrive (oder einen Unterordner) regelmäßig und rein lesend auf eine lokale Festplatte zu sichern – es wird niemals etwas auf OneDrive hochgeladen, geändert oder gelöscht.
+- **Zwei lokale Modi:** *Nur kopieren / ergänzen* (Standard, lokal wird nichts gelöscht) oder *1:1 spiegeln* mit lokalem `.versions`-Ordner (inkl. Aufbewahrungsdauer und Sicherheitsabbruch, falls OneDrive unerwartet leer meldet).
+- **Automatische OAuth-Token-Erneuerung:** Von `rclone` aktualisierte OneDrive-Tokens werden nach jedem Lauf automatisch zurück in `/data/remote_backup/onedrive_jobs.json` (`0600`) gespeichert und im reinstall-sicheren Auto-Backup mitgesichert.
+- **Zeitplan & Schutz:** Täglich, wöchentlich, alle N Stunden oder manuell; USB-Mount-Prüfung (schreibt nie auf die Systemplatte, wenn die Ziel-Festplatte fehlt), OneDrive-schonendes Rate-Limiting (`--transfers 4 --checkers 8 --tpslimit 10`), Live-Fortschrittsbalken, Protokoll und HA-Fehlerbenachrichtigung.
+
+## 3.24.2-dlna.1
+- **MiniDLNA (ReadyMedia) Medienserver integriert:** Neuer Fork (`simple_nas_dlna`, Name *Simple NAS + MiniDLNA*) mit lokalem Dockerfile-Build, parallel zum Original installierbar.
+- **Konfiguration je Freigabe:** Im Freigaben-Dialog lässt sich **DLNA** gezielt aktivieren inkl. Medientyp-Filter (*Alle Medien*, *Nur Video*, *Nur Audio*, *Nur Bilder*, *Bilder & Video*).
+- **Web-Oberfläche & Status:** Eigene Karte unter **Einstellungen → MiniDLNA** mit Server-Status, Link zur Statusseite, Live-Medienzählern (Video/Audio/Bilder), verbundenen Geräten, aktiven Ordnern, **Medien neu einlesen**-Knopf (`-R`), **Neu starten** und Protokollansicht; `minidlna`-Status auch in der Systemübersicht.
+- **HA-Add-on-Optionen & Stabilität:** Neue Optionen `dlna_enabled`, `dlna_port`, `dlna_friendly_name`, `dlna_network_interface`, `dlna_root_container`, `dlna_inotify`, `dlna_extra_dirs` (DE/EN); automatische LAN-Interface-Erkennung für SSDP, persistente Server-UUID, Watchdog, verzögerter Reload für langsam mountende USB-Laufwerke und Ausschluss von `/data/minidlna` aus HA-Backups.
+
 ## 3.24.2
 **Schutzmodus wird wieder erkannt** (Issue #21)
 - Die Warnung "Gesicherter Modus aktiv" erschien nie: Sie pruefte, ob das Add-on CAP_SYS_ADMIN hat. Im Schutzmodus behaelt das Add-on diese Rechte aber, Home Assistant nimmt ihm nur den Zugriff auf die Laufwerke. Jetzt fragt das Add-on den Supervisor direkt nach dem Schutzmodus (Rueckfall: alte Pruefung).
