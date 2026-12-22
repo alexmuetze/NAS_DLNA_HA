@@ -1,9 +1,8 @@
-name: "Simple NAS"
-description: "Simple NAS with Samba shares and web GUI for drive management"
-version: "3.24.2"
-image: ghcr.io/gregorwolf1973/{arch}-addon-simple_nas
-url: "https://github.com/gregorwolf1973/EasyNas-HASSIO-Addon"
-slug: "simple_nas"
+name: "Simple NAS + MiniDLNA"
+description: "Simple NAS with Samba, WebDAV, FTP, MiniDLNA media server and web GUI for drive management"
+version: "3.24.2-dlna.1"
+url: "https://github.com/alexmuetze/NAS_DLNA_HA"
+slug: "simple_nas_dlna"
 init: false
 arch:
   - aarch64
@@ -14,7 +13,7 @@ boot: auto
 ingress: true
 ingress_port: 0  # assigned by Home Assistant (host network), see run.sh
 panel_icon: "mdi:nas"
-panel_title: "Simple NAS"
+panel_title: "Simple NAS DLNA"
 host_network: true
 ports:
   8101/tcp: 8101
@@ -28,6 +27,7 @@ full_access: true
 homeassistant_api: true
 backup_exclude:
   - "cache/*"
+  - "minidlna/*"
 apparmor: false
 options:
   workgroup: "WORKGROUP"
@@ -46,6 +46,13 @@ options:
   ftp_enabled: false
   ftp_port: 21
   ftp_passive_ports: "30000-30010"
+  dlna_enabled: true
+  dlna_port: 8200
+  dlna_friendly_name: ""
+  dlna_network_interface: ""
+  dlna_root_container: "."
+  dlna_inotify: true
+  dlna_extra_dirs: []
   hdd_idle_seconds: 0
   trim_interval_days: 0
   trim_usb_unmap: false
@@ -134,6 +141,14 @@ schema:
   ftp_enabled: bool?
   ftp_port: port?
   ftp_passive_ports: match(^\d{4,5}-\d{4,5}$)?
+  dlna_enabled: bool?
+  dlna_port: port?
+  dlna_friendly_name: str?
+  dlna_network_interface: str?
+  dlna_root_container: list(.|B|M|V|P)?
+  dlna_inotify: bool?
+  dlna_extra_dirs:
+    - "str?"
   web_gui_enabled: bool
   hdd_idle_seconds: int(0,)
   trim_interval_days: int(0,)?

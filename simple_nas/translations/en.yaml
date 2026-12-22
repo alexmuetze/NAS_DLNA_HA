@@ -44,6 +44,27 @@ configuration:
   ftp_passive_ports:
     name: FTP passive ports
     description: Port range for passive FTP (default 30000-30010).
+  dlna_enabled:
+    name: MiniDLNA (Media Server)
+    description: "Starts the built-in MiniDLNA/ReadyMedia server to stream videos, music and photos to smart TVs, consoles and DLNA players on the LAN. Pick which shares to stream in the Shares tab under 'Services → DLNA'."
+  dlna_port:
+    name: MiniDLNA port
+    description: HTTP port for media streaming and the MiniDLNA status page (default 8200).
+  dlna_friendly_name:
+    name: MiniDLNA server name
+    description: Friendly name shown on TVs and DLNA clients. Leave empty to reuse the NAS name (nas_name).
+  dlna_network_interface:
+    name: MiniDLNA network interface (optional)
+    description: Network interface for SSDP/DLNA announcements (e.g. eth0 or end0). Leave empty to auto-detect the LAN interface (recommended).
+  dlna_root_container:
+    name: MiniDLNA root container
+    description: "Top-level view shown to DLNA clients: . = standard container (Music/Video/Pictures), B = Browse Directory, M = Music, V = Video, P = Pictures."
+  dlna_inotify:
+    name: MiniDLNA auto-discovery (inotify)
+    description: Automatically detect new or modified media files and update the MiniDLNA database.
+  dlna_extra_dirs:
+    name: MiniDLNA extra media folders (optional)
+    description: "Additional folders independent of shares, e.g. /media/movies or with a type prefix like V,/media/movies (A = Audio, V = Video, P = Pictures, PV = Pictures & Video)."
   web_gui_enabled:
     name: Enable Web GUI
     description: Set to false to run Samba only, without the web interface (smaller attack surface).

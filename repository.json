@@ -1,5 +1,5 @@
 {
-  "name": "EasyNAS Add-on Repository",
-  "url": "https://github.com/gregorwolf1973/EasyNas-HASSIO-Addon",
-  "maintainer": "gregorwolf1973"
+  "name": "Simple NAS + MiniDLNA Add-on Repository",
+  "url": "https://github.com/alexmuetze/NAS_DLNA_HA",
+  "maintainer": "alexmuetze"
 }

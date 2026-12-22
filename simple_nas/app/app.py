@@ -30,6 +30,7 @@ import fileicons
 import wopi
 import remote_backup
 import services
+import dlna
 import trim
 import devuuid
 from ratelimit import LIMITER, AUTHFAIL_IP, AUTHFAIL_LINK, LOCK_BASE, LOCK_CAP, Limiter
@@ -495,6 +496,8 @@ def reload_samba():
         _WEBDAV["app"].refresh()            # Laufwerk ein-/ausgehaengt, Freigabe geaendert
     if _FTP["shares"] is not None:
         _FTP["shares"].refresh()
+    if _DLNA["mgr"] is not None:
+        _DLNA["mgr"].reload()
 
 
 # ── WebDAV (Issue #12) ──
@@ -653,6 +656,96 @@ def api_ftp_log_clear():
         log.clear()
     print("[FTP] Protokoll geleert", flush=True)
     return jsonify({"ok": True})
+
+
+# ── MiniDLNA (ReadyMedia) ──
+# Medienserver fuer Smart-TVs, Konsolen und DLNA-Player im Heimnetz; verwaltet minidlnad
+# und /etc/minidlna.conf anhand der fuer DLNA aktivierten Freigaben (dlna.py).
+_DLNA = {"mgr": None, "watcher": None}
+
+
+def _get_dlna_mgr():
+    if _DLNA["mgr"] is None:
+        _DLNA["mgr"] = dlna.MiniDLNAManager(
+            load_shares=lambda: load_json(SHARES_FILE, []),
+            get_opt=_opt,
+            data_dir=DATA_DIR,
+        )
+    return _DLNA["mgr"]
+
+
+def _dlna_watchdog_loop():
+    """Delayed reload for slow USB drives (95s, 185s) + periodic restart on unexpected exit."""
+    mgr = _get_dlna_mgr()
+    for delay in (95, 90):
+        time.sleep(delay)
+        if mgr.enabled():
+            mgr.reload()
+    tries = 0
+    while True:
+        time.sleep(60)
+        if not mgr.enabled():
+            tries = 0
+            continue
+        if mgr.is_running():
+            tries = 0
+            continue
+        if tries >= 5:
+            continue
+        tries += 1
+        print(f"[DLNA] minidlnad laeuft nicht - Neustartversuch {tries}/5", flush=True)
+        mgr.reload(force=True)
+
+
+def start_dlna():
+    mgr = _get_dlna_mgr()
+    ok = mgr.start()
+    if _DLNA["watcher"] is None:
+        t = threading.Thread(target=_dlna_watchdog_loop, daemon=True, name="dlna-watchdog")
+        t.start()
+        _DLNA["watcher"] = t
+    return ok
+
+
+@app.route("/api/settings/dlna", methods=["GET"])
+def api_get_dlna():
+    mgr = _get_dlna_mgr()
+    return jsonify(mgr.status(fetch_stats=True))
+
+
+@app.route("/api/settings/dlna/rescan", methods=["POST"])
+@_locked
+def api_dlna_rescan():
+    mgr = _get_dlna_mgr()
+    if not mgr.enabled():
+        return jsonify({"error": "MiniDLNA ist in der Add-on-Konfiguration ausgeschaltet"}), 400
+    ok = mgr.rescan()
+    if not ok:
+        st = mgr.status(fetch_stats=False)
+        return jsonify({"error": st.get("error") or "Rescan fehlgeschlagen"}), 500
+    return jsonify({"ok": True})
+
+
+@app.route("/api/settings/dlna/restart", methods=["POST"])
+@_locked
+def api_dlna_restart():
+    mgr = _get_dlna_mgr()
+    if not mgr.enabled():
+        return jsonify({"error": "MiniDLNA ist in der Add-on-Konfiguration ausgeschaltet"}), 400
+    ok = mgr.reload(force=True)
+    if not ok:
+        st = mgr.status(fetch_stats=False)
+        return jsonify({"error": st.get("error") or "Neustart fehlgeschlagen"}), 500
+    return jsonify({"ok": True})
+
+
+@app.route("/api/settings/dlna/log", methods=["GET"])
+def api_dlna_log():
+    try:
+        lines = max(1, min(int(request.args.get("lines", 80)), 500))
+    except ValueError:
+        lines = 80
+    return jsonify({"lines": dlna.tail_log(lines=lines)})
 
 
 # ── Time Machine (Issue #11) ──
@@ -1749,6 +1842,7 @@ def api_get_shares():
     shares = load_json(SHARES_FILE, [])
     for s in shares:
         s["services"] = services.share_services(s)
+        s["dlna_type"] = dlna.clean_media_type(s.get("dlna_type", ""))
         usage = get_disk_usage(s.get("path", "/"))
         if usage: s["usage"] = usage
     return jsonify(shares)
@@ -1811,6 +1905,7 @@ def api_create_share():
         "timemachine": bool(body.get("timemachine", False)),
         "timemachine_max_gb": timemachine_size(body.get("timemachine_max_gb")),
         "services": services.clean(body.get("services")),
+        "dlna_type": dlna.clean_media_type(body.get("dlna_type", "")),
     }
     shares.append(share)
     save_json(SHARES_FILE, shares)
@@ -1840,6 +1935,8 @@ def api_update_share(name):
                 s["timemachine_max_gb"] = timemachine_size(body["timemachine_max_gb"])
             if "services" in body:
                 s["services"] = services.clean(body["services"])
+            if "dlna_type" in body:
+                s["dlna_type"] = dlna.clean_media_type(body["dlna_type"])
             # Ensure share directory exists with correct permissions
             p = s.get("path", "")
             if p:
@@ -2065,11 +2162,14 @@ def api_status():
     import psutil
     smbd_running = any(p.name() == "smbd" for p in psutil.process_iter(["name"]))
     nmbd_running = any(p.name() == "nmbd" for p in psutil.process_iter(["name"]))
+    minidlna_running = _DLNA["mgr"].is_running() if _DLNA["mgr"] is not None else any(
+        p.name() == "minidlnad" for p in psutil.process_iter(["name"])
+    )
     mem  = psutil.virtual_memory()
     cpu  = psutil.cpu_percent(interval=0.1)
     disk = shutil.disk_usage("/")
     return jsonify({
-        "smbd": smbd_running, "nmbd": nmbd_running,
+        "smbd": smbd_running, "nmbd": nmbd_running, "minidlna": minidlna_running,
         "cpu_percent": cpu,
         "memory": {"total": mem.total, "used": mem.used, "percent": mem.percent},
         "disk": {"total": disk.total, "used": disk.used, "free": disk.free,
@@ -4107,5 +4207,7 @@ if __name__ == "__main__":
         start_webdav()
     if _opt("ftp_enabled", False):
         start_ftp()
+    if _opt("dlna_enabled", False):
+        start_dlna()
     port = int(os.environ.get("WEB_PORT", 8100))
     serve(app, port)

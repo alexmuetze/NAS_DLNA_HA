@@ -1,10 +1,11 @@
-"""Which services offer a share: SMB, WebDAV, FTP - ticked per share in the share dialog.
+"""Which services offer a share: SMB, WebDAV, FTP, DLNA - ticked per share in the share dialog.
 
 Shares without the field get the defaults, so nothing changes for existing setups: SMB and WebDAV
-on, as before. FTP is unencrypted and only offers the shares it is ticked for.
+on, as before. FTP is unencrypted and DLNA is read-only without authentication on the LAN, so both
+only offer the shares they are explicitly ticked for.
 """
 
-DEFAULTS = {"smb": True, "webdav": True, "ftp": False}
+DEFAULTS = {"smb": True, "webdav": True, "ftp": False, "dlna": False}
 SERVICES = tuple(DEFAULTS)
 
 

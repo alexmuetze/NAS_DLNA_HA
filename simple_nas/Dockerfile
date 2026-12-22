@@ -42,6 +42,11 @@ RUN apk add --no-cache hd-idle \
 RUN apk add --no-cache restic rclone \
     || echo "WARNING: restic/rclone unavailable - external backups will be disabled at runtime"
 
+# MiniDLNA (ReadyMedia) media server for streaming media to smart TVs and DLNA clients.
+RUN apk add --no-cache minidlna \
+    || apk add --no-cache minidlna --repository=https://dl-cdn.alpinelinux.org/alpine/edge/community \
+    || echo "WARNING: minidlna unavailable in repos - DLNA media server will be disabled at runtime"
+
 # Install Python packages (psutil unpinned: armv7 only has a prebuilt wheel for some versions)
 RUN pip3 install --break-system-packages flask==3.1.3 werkzeug==3.1.9 jinja2==3.1.6 itsdangerous==2.2.0 click==8.5.1 markupsafe==3.0.4 blinker==1.9.0 psutil waitress==3.0.2
 # WebDAV (webdav_enabled): WsgiDAV ohne seine Abhaengigkeiten passlib/bcrypt - die braucht nur seine
@@ -59,7 +64,8 @@ RUN curl -sSL https://raw.githubusercontent.com/christgau/wsdd/5b9211154abe74ddc
 
 # Create required directories
 RUN mkdir -p /etc/samba /var/log/samba /var/run/samba /data/shares /data/mounts \
-    /var/run/dbus /var/run/avahi-daemon /etc/avahi/services
+    /var/run/dbus /var/run/avahi-daemon /etc/avahi/services \
+    /var/run/minidlna /var/log/minidlna /data/minidlna /run/simple-nas-dlna-empty
 
 # Avahi config: allow running in container without chroot.
 # run.sh restricts it to the LAN interface and publishes _smb._tcp with the configured port.

@@ -1,13 +1,21 @@
-name: Build
+name: Tests
 on:
   push:
     branches: [main]
     paths: ["simple_nas/**"]
+  pull_request:
+    paths: ["simple_nas/**"]
   workflow_dispatch:
 jobs:
-  build:
-    permissions: {contents: read, packages: write}
-    uses: gregorwolf1973/ha-addons/.github/workflows/build-addon.yaml@main
-    with:
-      addon: "simple_nas"
-      image: "ghcr.io/gregorwolf1973/{arch}-addon-simple_nas"
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Run MiniDLNA, service, and entrypoint tests
+        run: |
+          python3 -m unittest discover -s simple_nas/tests -p "test_dlna.py" -v
+          python3 -m unittest discover -s simple_nas/tests -p "test_services.py" -v
+          python3 -m unittest discover -s simple_nas/tests -p "test_entrypoint.py" -v

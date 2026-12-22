@@ -44,6 +44,27 @@ configuration:
   ftp_passive_ports:
     name: FTP-Passiv-Ports
     description: Portbereich für den passiven FTP-Modus (Standard 30000-30010).
+  dlna_enabled:
+    name: MiniDLNA (Medienserver)
+    description: "Startet den integrierten MiniDLNA/ReadyMedia-Medienserver zum Streamen von Videos, Musik und Fotos an Smart-TVs, Spielekonsolen und DLNA-Player im Heimnetz. Freigegebene Ordner wählst du direkt im Freigaben-Tab unter „Dienste → DLNA“ aus."
+  dlna_port:
+    name: MiniDLNA-Port
+    description: HTTP-Port für Medien-Streaming und MiniDLNA-Statusseite (Standard 8200).
+  dlna_friendly_name:
+    name: MiniDLNA-Servername
+    description: Anzeigename des Medienservers auf TVs und DLNA-Clients. Leer lassen = übernimmt den NAS-Namen (nas_name).
+  dlna_network_interface:
+    name: MiniDLNA-Netzwerkinterface (optional)
+    description: Netzwerk-Schnittstelle für SSDP/DLNA (z. B. eth0 oder end0). Leer lassen = automatische Erkennung des LAN-Interfaces (empfohlen).
+  dlna_root_container:
+    name: MiniDLNA-Startansicht
+    description: "Welche oberste Kategorie DLNA-Clients zuerst sehen: . = Standard-Container (Musik/Video/Bilder), B = Ordner durchsuchen (Browse Directory), M = Musik, V = Video, P = Bilder."
+  dlna_inotify:
+    name: MiniDLNA-Automatische Erkennung (inotify)
+    description: Neue oder geänderte Mediendateien automatisch in die MiniDLNA-Datenbank aufnehmen.
+  dlna_extra_dirs:
+    name: MiniDLNA-Zusätzliche Medienordner (optional)
+    description: "Zusätzliche lokale Ordner unabhängig von den Freigaben, z. B. /media/filme oder mit Medientyp-Präfix V,/media/filme (A = Audio, V = Video, P = Bilder, PV = Bilder & Video)."
   web_gui_enabled:
     name: Web-GUI aktivieren
     description: Auf false setzen um nur Samba zu starten, ohne Web-Oberfläche (kleinere Angriffsfläche).

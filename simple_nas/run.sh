@@ -48,6 +48,14 @@ export WEB_GUI_ENABLED
 WEB_GUI_ENABLED=$(bashio::config 'web_gui_enabled')
 bashio::log.info "Web GUI enabled: ${WEB_GUI_ENABLED}"
 
+export DLNA_ENABLED
+if bashio::config.true 'dlna_enabled'; then
+    DLNA_ENABLED="true"
+else
+    DLNA_ENABLED="false"
+fi
+bashio::log.info "MiniDLNA enabled: ${DLNA_ENABLED}"
+
 export HDD_IDLE_SECONDS
 HDD_IDLE_SECONDS=$(bashio::config 'hdd_idle_seconds')
 
@@ -454,6 +462,18 @@ if [ "${WEB_GUI_ENABLED}" = "true" ]; then
     bashio::log.info "Starting Web GUI on port ${WEB_PORT}..."
     exec python3 /app/app.py
 else
+    if [ "${DLNA_ENABLED}" = "true" ] && command -v minidlnad > /dev/null 2>&1; then
+        python3 /app/dlna.py || true
+        minidlnad -f /etc/minidlna.conf -P /var/run/minidlna/minidlna.pid -S >> /var/log/minidlna/minidlna.log 2>&1 &
+        bashio::log.info "MiniDLNA started (Samba-only mode)"
+        (
+            sleep 95
+            python3 /app/dlna.py || true
+            pkill -TERM -x minidlnad 2>/dev/null || true
+            sleep 1
+            minidlnad -f /etc/minidlna.conf -P /var/run/minidlna/minidlna.pid -S >> /var/log/minidlna/minidlna.log 2>&1 &
+        ) &
+    fi
     bashio::log.info "Web GUI disabled (web_gui_enabled: false) – Samba-only mode."
     exec tail -f /dev/null
 fi
